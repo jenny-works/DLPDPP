@@ -287,12 +287,43 @@
                 <div id="closed-project-overview" class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"></div>
             </details>
 
-<div class="grid gap-4 sm:grid-cols-2"><button onclick="openDispatchPage('LOAN')" class="rounded-2xl border bg-white p-6 text-left shadow-sm hover:border-indigo-400"><span class="block text-xl font-bold text-indigo-700">借出單</span><span class="mt-2 block text-sm text-slate-500">新增與查看單據 →</span></button><button onclick="openDispatchPage('DELIVERY')" class="rounded-2xl border bg-white p-6 text-left shadow-sm hover:border-indigo-400"><span class="block text-xl font-bold text-indigo-700">送貨單</span><span class="mt-2 block text-sm text-slate-500">新增與查看單據 →</span></button></div>
+<div class="grid gap-4 sm:grid-cols-3"><button onclick="openDispatchPage('LOAN')" class="rounded-2xl border bg-white p-6 text-left shadow-sm hover:border-indigo-400"><span class="block text-xl font-bold text-indigo-700">借出單</span><span class="mt-2 block text-sm text-slate-500">新增與查看單據 →</span></button><button onclick="openDispatchPage('DELIVERY')" class="rounded-2xl border bg-white p-6 text-left shadow-sm hover:border-indigo-400"><span class="block text-xl font-bold text-indigo-700">送貨單</span><span class="mt-2 block text-sm text-slate-500">新增與查看單據 →</span></button><button onclick="openWorkOrderPage()" class="rounded-2xl border bg-white p-6 text-left shadow-sm hover:border-indigo-400"><span class="block text-xl font-bold text-indigo-700">製令單</span><span class="mt-2 block text-sm text-slate-500">建立與查看製令單 →</span></button></div>
         </section>
 
 <section id="dispatch-workspace" class="hidden space-y-5"><div class="flex items-center gap-4"><button onclick="showProjectHome()" class="rounded-lg border px-3 py-2">← 首頁</button><h2 id="dispatch-page-title" class="text-xl font-bold"></h2><label id="loan-kind-label" class="hidden text-sm">單據類型<select id="loan-kind-select" onchange="changeLoanDocumentKind(this.value)" class="ml-2 rounded-lg border px-3 py-2"><option value="LOAN">借出單</option><option value="LOAN_RETURN">借出歸還單</option></select></label></div>
 <details ontoggle="syncDispatchEditorView()" id="dispatch-editor" class="admin-only hidden rounded-xl border bg-white p-5"><summary class="cursor-pointer font-bold text-indigo-600">新增／編輯單據</summary><form onsubmit="saveDispatchDocument(event)" class="mt-4 space-y-4"><input type="hidden" id="dispatch-id"><div class="grid gap-3 sm:grid-cols-2"><label class="text-sm">日期<input id="dispatch-date" type="date" required maxlength="200" class="mt-1 w-full rounded-lg border px-3 py-2"></label><label class="text-sm">對象<input id="dispatch-counterparty" type="text" required maxlength="200" class="mt-1 w-full rounded-lg border px-3 py-2"></label><label class="text-sm">寄送方式<input id="dispatch-shipping_method" type="text" required maxlength="200" class="mt-1 w-full rounded-lg border px-3 py-2"></label><label class="text-sm">專案<input id="dispatch-project" type="text"  maxlength="200" class="mt-1 w-full rounded-lg border px-3 py-2"></label><label class="text-sm">備註<input id="dispatch-remark" type="text"  maxlength="2000" class="mt-1 w-full rounded-lg border px-3 py-2"></label></div><div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="bg-slate-50 text-left text-slate-600"><th class="p-2">品號</th><th class="p-2">品名</th><th class="p-2">數量</th><th class="p-2">備註</th><th class="p-2">操作</th></tr></thead><tbody id="dispatch-item-rows"></tbody></table></div><button type="button" onclick="addDispatchItem()" class="rounded-lg border px-3 py-2 text-indigo-600">新增一列項目</button><div class="flex gap-3"><button id="dispatch-save" class="rounded-lg bg-indigo-600 px-4 py-2 text-white">儲存整張單據</button><button type="button" onclick="resetDispatchForm()" class="rounded-lg border px-4 py-2">取消／清空</button></div></form></details>
 <div id="dispatch-list-panel" class="rounded-xl border bg-white p-5 space-y-4"><div class="flex flex-wrap items-center justify-between gap-3"><h3 class="font-bold">單據明細</h3><div class="flex flex-wrap gap-2"><button type="button" onclick="printSelectedDispatchDocuments()" class="rounded-lg border border-indigo-300 px-3 py-2 text-indigo-700">匯出 PDF／列印</button><button type="button" onclick="exportSelectedDispatchDocuments()" class="rounded-lg border border-indigo-300 px-3 py-2 text-indigo-700">匯出勾選 CSV</button><button onclick="loadDispatchDocuments(true)" class="rounded-lg border px-3 py-2">重新整理</button></div></div><form onsubmit="event.preventDefault(); loadDispatchDocuments(true)" class="flex flex-wrap items-end gap-3"><label class="flex-1 min-w-[16rem] text-sm">關鍵字<input id="dispatch-search" type="search" placeholder="品號、品名、對象、專案、備註…" class="mt-1 w-full rounded-lg border px-3 py-2"></label><label class="text-sm">開始日期<input id="dispatch-date-start" type="date" class="mt-1 block rounded-lg border px-3 py-2"></label><label class="text-sm">結束日期<input id="dispatch-date-end" type="date" class="mt-1 block rounded-lg border px-3 py-2"></label><button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-white">查詢</button><button type="button" onclick="resetDispatchQuery();loadDispatchDocuments(true)" class="rounded-lg border px-4 py-2">清除查詢</button></form><p id="dispatch-status" class="text-sm text-slate-500" role="status"></p><div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="bg-slate-100"><th class="p-3"><input id="dispatch-select-all" type="checkbox" aria-label="全選已載入單據" onchange="toggleAllDispatchDocuments(this.checked)"></th><th class="p-3">日期</th><th class="p-3">品號／品名／數量</th><th class="p-3">對象</th><th class="p-3">寄送方式</th><th class="p-3">專案</th><th class="p-3">備註</th><th class="p-3">操作</th></tr></thead><tbody id="dispatch-body"></tbody></table></div><button id="dispatch-next" onclick="loadDispatchDocuments(false)" class="hidden rounded-lg border px-3 py-2">載入更多</button></div></section>
+<section id="workorder-workspace" class="hidden space-y-5">
+    <div class="flex items-center gap-4"><button onclick="showProjectHome()" class="rounded-lg border px-3 py-2">← 首頁</button><h2 class="text-xl font-bold">製令單</h2></div>
+    <details id="workorder-editor" class="admin-only hidden rounded-xl border bg-white p-5">
+        <summary id="workorder-editor-title" class="cursor-pointer font-bold text-indigo-600">新增／編輯製令單</summary>
+        <form onsubmit="saveWorkOrder(event)" class="mt-4 space-y-4">
+            <input type="hidden" id="wo-id">
+            <div class="grid gap-3 sm:grid-cols-2">
+                <label class="text-sm">客戶 *<input id="wo-customer" type="text" required maxlength="200" class="mt-1 w-full rounded-lg border px-3 py-2"></label>
+                <label class="text-sm">工單 *<input id="wo-work_order" type="text" required maxlength="200" class="mt-1 w-full rounded-lg border px-3 py-2"></label>
+                <label class="text-sm">機種品名 *<input id="wo-model_name" type="text" required maxlength="200" class="mt-1 w-full rounded-lg border px-3 py-2"></label>
+                <label class="text-sm">製令單號 *<input id="wo-order_no" type="text" required maxlength="100" class="mt-1 w-full rounded-lg border px-3 py-2"></label>
+                <label class="text-sm sm:col-span-2">備註<textarea id="wo-remark" rows="3" maxlength="2000" class="mt-1 w-full rounded-lg border px-3 py-2"></textarea></label>
+            </div>
+            <div class="flex gap-3"><button id="wo-save" type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-white">儲存製令單</button><button type="button" onclick="resetWorkOrderForm()" class="rounded-lg border px-4 py-2">取消／清空</button></div>
+        </form>
+    </details>
+    <div class="rounded-xl border bg-white p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="font-bold">製令單明細</h3>
+            <div class="flex flex-wrap gap-2"><button type="button" onclick="exportWorkOrders()" class="rounded-lg border border-indigo-300 px-3 py-2 text-indigo-700">匯出 CSV</button><button type="button" onclick="loadWorkOrders()" class="rounded-lg border px-3 py-2">重新整理</button></div>
+        </div>
+        <input id="workorder-search" type="search" oninput="renderWorkOrders()" placeholder="搜尋客戶、工單、機種品名、製令單號、備註…" class="w-full rounded-lg border px-3 py-2 text-sm">
+        <p id="workorder-status" class="text-sm text-slate-500" role="status"></p>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+                <thead><tr class="bg-slate-100"><th class="p-3">製令單號</th><th class="p-3">客戶</th><th class="p-3">工單</th><th class="p-3">機種品名</th><th class="p-3">備註</th><th class="p-3">操作</th></tr></thead>
+                <tbody id="workorder-body"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
         <section id="workspace-view" class="hidden space-y-6">
             <div class="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
                 <div class="flex items-center gap-3">
@@ -831,7 +862,7 @@
             history.replaceState(null,'',location.pathname+location.search+'#'+params.toString());
         }
         function clearViewFilters() {
-            for(const id of ['filter-home-project','filter-search','filter-stock-search','filter-bom-search','filter-date-start','filter-date-end','dispatch-search','dispatch-date-start','dispatch-date-end','procurement-search']) {
+            for(const id of ['filter-home-project','filter-search','filter-stock-search','filter-bom-search','filter-date-start','filter-date-end','dispatch-search','dispatch-date-start','dispatch-date-end','procurement-search','workorder-search']) {
                 const el=document.getElementById(id);if(el) el.value='';
             }
             for(const id of ['filter-type','filter-bom-shortage','filter-bom-category','procurement-status-filter']) {
@@ -840,6 +871,7 @@
         }
         function startRealtimeData() {
             const resume = new URLSearchParams(location.hash.slice(1));
+            hideWorkOrderPage();
             clearViewFilters();
             stopRealtimeData();
             activeProject = '';
@@ -854,6 +886,8 @@
                     openProjectOverview(resume.get('project'));
                     const tab=resume.get('tab');
                     if(['records','stock','bom','procurement'].includes(tab)) switchTab(tab);
+                } else if(resume.get('view')==='workorder') {
+                    openWorkOrderPage();
                 } else if(resume.get('view')==='dispatch' && ['LOAN','LOAN_RETURN','DELIVERY'].includes(resume.get('kind'))) {
                     openDispatchPage(resume.get('kind'));
                 } else rememberCurrentView('home');
@@ -865,7 +899,7 @@
                 else document.getElementById('summary-notice')?.classList.add('hidden');
             }, showError);
         }
-        function renderSignedOut() { dispatchDocuments = []; dispatchCursor = null; document.getElementById('dispatch-body').innerHTML = ''; resetDispatchForm(); document.getElementById('signed-out-view').classList.remove('hidden'); document.getElementById('project-home').classList.add('hidden'); document.getElementById('dispatch-workspace').classList.add('hidden'); document.getElementById('workspace-view').classList.add('hidden'); document.getElementById('workspace-header-actions').classList.add('hidden'); document.getElementById('summary-notice')?.classList.add('hidden'); document.getElementById('table-body').innerHTML=''; document.getElementById('stock-table-body').innerHTML=''; document.getElementById('bom-table-body').innerHTML=''; document.getElementById('empty-state').classList.remove('hidden'); lucide.createIcons(); }
+        function renderSignedOut() { hideWorkOrderPage(); dispatchDocuments = []; dispatchCursor = null; document.getElementById('dispatch-body').innerHTML = ''; resetDispatchForm(); document.getElementById('signed-out-view').classList.remove('hidden'); document.getElementById('project-home').classList.add('hidden'); document.getElementById('dispatch-workspace').classList.add('hidden'); document.getElementById('workspace-view').classList.add('hidden'); document.getElementById('workspace-header-actions').classList.add('hidden'); document.getElementById('summary-notice')?.classList.add('hidden'); document.getElementById('table-body').innerHTML=''; document.getElementById('stock-table-body').innerHTML=''; document.getElementById('bom-table-body').innerHTML=''; document.getElementById('empty-state').classList.remove('hidden'); lucide.createIcons(); }
 
         function showSummaryNotice() {
             let notice = document.getElementById('summary-notice');
@@ -1287,6 +1321,7 @@
         }
 
         function showProjectHome() {
+            hideWorkOrderPage();
             rememberCurrentView('home');
             if (!fbAuth?.currentUser) { renderSignedOut(); return; }
             clearRecordSearch();
@@ -2672,6 +2707,111 @@
                 else await saveChunkedDispatch(data,id || null);
                 resetDispatchForm(); await loadDispatchDocuments(true); showToast('整張單據已儲存。');
             } catch(error) {showError(new Error(`單據儲存失敗（${document.querySelectorAll('#dispatch-item-rows tr').length} 項）：${error.message || error}`));} finally {button.disabled=false;}
+        }
+
+        // ---- 製令單模組 ----
+        const WORK_ORDER_FIELDS = ['customer','work_order','model_name','order_no','remark'];
+        let workOrders = [], workOrderLoading = false, workOrderRequest = 0, workOrderVisible = [];
+        function hideWorkOrderPage() {
+            workOrderRequest++; workOrderLoading = false; workOrders = []; workOrderVisible = [];
+            document.getElementById('workorder-workspace')?.classList.add('hidden');
+            const body = document.getElementById('workorder-body'); if (body) body.innerHTML = '';
+        }
+        function openWorkOrderPage() {
+            if (!fbAuth?.currentUser) return;
+            rememberCurrentView('workorder');
+            stopProjectDataListeners(); clearRecordSearch();
+            document.getElementById('workorder-search').value = '';
+            document.getElementById('project-home').classList.add('hidden');
+            document.getElementById('workspace-view').classList.add('hidden');
+            document.getElementById('dispatch-workspace').classList.add('hidden');
+            document.getElementById('workspace-header-actions').classList.add('hidden');
+            document.getElementById('workorder-workspace').classList.remove('hidden');
+            resetWorkOrderForm(); renderWorkOrders(); loadWorkOrders();
+        }
+        function resetWorkOrderForm() {
+            document.getElementById('wo-id').value = '';
+            for (const key of WORK_ORDER_FIELDS) document.getElementById('wo-' + key).value = '';
+            document.getElementById('workorder-editor-title').textContent = '新增／編輯製令單';
+            document.getElementById('workorder-editor').open = false;
+        }
+        async function loadWorkOrders() {
+            if (workOrderLoading) return;
+            workOrderLoading = true; const request = ++workOrderRequest;
+            const status = document.getElementById('workorder-status'); status.textContent = '載入中…';
+            try {
+                requireSignedIn();
+                const docs = await getAllQueryDocs(fbDb.collection('work_orders').orderBy('created_at', 'desc'), 400);
+                if (request !== workOrderRequest) return;
+                workOrders = docs.map(d => ({ ...d.data(), id: d.id })).filter(w => !w.deleted);
+                renderWorkOrders();
+            } catch (error) {
+                if (request === workOrderRequest) {
+                    status.textContent = error.code === 'permission-denied'
+                        ? '目前無法讀取製令單，請確認帳號權限，並已在 Firebase 規則加入 work_orders。'
+                        : '製令單暫時無法載入，請稍後按「重新整理」。';
+                }
+            } finally { if (request === workOrderRequest) workOrderLoading = false; }
+        }
+        function renderWorkOrders() {
+            const search = (document.getElementById('workorder-search')?.value || '').trim().toLowerCase();
+            workOrderVisible = workOrders.filter(w => !search || [w.customer, w.work_order, w.model_name, w.order_no, w.remark].some(v => String(v || '').toLowerCase().includes(search)));
+            document.getElementById('workorder-status').textContent = workOrderLoading ? '載入中…' : `共 ${workOrders.length} 張，符合 ${workOrderVisible.length} 張`;
+            document.getElementById('workorder-body').innerHTML = workOrderVisible.map(w => `<tr class="border-t align-top">
+                <td class="p-3 font-mono font-medium">${escapeHtml(w.order_no)}</td>
+                <td class="p-3">${escapeHtml(w.customer)}</td>
+                <td class="p-3">${escapeHtml(w.work_order)}</td>
+                <td class="p-3">${escapeHtml(w.model_name)}</td>
+                <td class="p-3 max-w-xs whitespace-pre-wrap break-words text-slate-500">${escapeHtml(w.remark || '—')}</td>
+                <td class="p-3 whitespace-nowrap">${isAdminMode ? `<button type="button" data-id="${escapeHtml(w.id)}" onclick="editWorkOrder(this.dataset.id)" class="rounded-lg border border-indigo-200 px-3 py-2 text-indigo-600">編輯</button> <button type="button" data-id="${escapeHtml(w.id)}" onclick="deleteWorkOrder(this.dataset.id)" class="ml-2 rounded-lg border border-rose-200 px-3 py-2 text-rose-600">刪除</button>` : '唯讀'}</td>
+            </tr>`).join('');
+        }
+        function editWorkOrder(id) {
+            try {
+                requireSignedIn(true);
+                const w = workOrders.find(x => x.id === id); if (!w) throw new Error('找不到製令單，請重新整理。');
+                document.getElementById('wo-id').value = id;
+                for (const key of WORK_ORDER_FIELDS) document.getElementById('wo-' + key).value = w[key] || '';
+                document.getElementById('workorder-editor-title').textContent = `編輯製令單 ${w.order_no}`;
+                const editor = document.getElementById('workorder-editor'); editor.open = true; editor.scrollIntoView({ behavior: 'smooth' });
+            } catch (error) { showError(error); }
+        }
+        async function saveWorkOrder(event) {
+            event.preventDefault();
+            const button = document.getElementById('wo-save'); if (button.disabled) return;
+            button.disabled = true;
+            try {
+                requireSignedIn(true);
+                const data = {};
+                for (const key of WORK_ORDER_FIELDS) data[key] = document.getElementById('wo-' + key).value.trim();
+                if (!data.customer || !data.work_order || !data.model_name || !data.order_no) throw new Error('請填寫客戶、工單、機種品名與製令單號。');
+                if (data.customer.length > 200 || data.work_order.length > 200 || data.model_name.length > 200 || data.order_no.length > 100 || data.remark.length > 2000) throw new Error('文字長度超過限制。');
+                const id = document.getElementById('wo-id').value;
+                const dup = workOrders.find(w => w.id !== id && String(w.order_no || '').trim().toLowerCase() === data.order_no.toLowerCase());
+                if (dup) throw new Error(`製令單號「${data.order_no}」已存在，請勿重複建立。`);
+                const now = new Date().toISOString(), uid = fbAuth.currentUser.uid;
+                if (id) await fbDb.collection('work_orders').doc(id).update({ ...data, updated_by: uid, updated_at: now });
+                else await fbDb.collection('work_orders').add({ ...data, deleted: false, created_by: uid, created_at: now, updated_by: uid, updated_at: now });
+                resetWorkOrderForm(); workOrderLoading = false; await loadWorkOrders();
+                showToast(id ? '製令單已更新。' : '製令單已建立。');
+            } catch (error) { showError(error); }
+            finally { button.disabled = false; }
+        }
+        async function deleteWorkOrder(id) {
+            try {
+                requireSignedIn(true);
+                const w = workOrders.find(x => x.id === id); if (!w) throw new Error('找不到製令單，請重新整理。');
+                if (!confirm(`確定刪除製令單「${w.order_no}」？`)) return;
+                await fbDb.collection('work_orders').doc(id).update({ deleted: true, updated_by: fbAuth.currentUser.uid, updated_at: new Date().toISOString() });
+                if (document.getElementById('wo-id').value === id) resetWorkOrderForm();
+                workOrders = workOrders.filter(x => x.id !== id); renderWorkOrders(); showToast('製令單已刪除。');
+            } catch (error) { showError(error); }
+        }
+        function exportWorkOrders() {
+            if (!workOrderVisible.length) { showError(new Error('目前沒有可匯出的製令單。')); return; }
+            const quote = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+            const rows = [['製令單號', '客戶', '工單', '機種品名', '備註'], ...workOrderVisible.map(w => [w.order_no, w.customer, w.work_order, w.model_name, w.remark])];
+            downloadCSV(rows.map(r => r.map(quote).join(',')).join('\r\n'), '製令單匯出.csv');
         }
 
         const PROCUREMENT_STATUSES = ['未下單','已下單','部分到貨','已到貨','暫停'];
