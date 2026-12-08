@@ -646,7 +646,7 @@
                         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                             <label class="block text-sm text-slate-600">供應商<input id="procurement-supplier" maxlength="200" list="procurement-supplier-list" autocomplete="off" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
                             <label class="block text-sm text-slate-600">採購單號<input id="procurement-purchase_no" maxlength="100" list="procurement-po-list" autocomplete="off" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
-                            <label class="block text-sm text-slate-600">採購進度<select id="procurement-status" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"><option>未下單</option><option>已下單</option><option>部分到貨</option><option>已到貨</option><option>暫停</option></select></label>
+                            <label class="block text-sm text-slate-600">採購進度<select id="procurement-status" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"><option>未下單</option><option>已下單</option><option>部分到貨</option><option>已到貨</option><option>暫停</option></select><span class="mt-1 block text-xs text-slate-400">要連同入庫，請在清單的「進度」欄變更</span></label>
                             <label class="block text-sm text-slate-600">預計下單日<input id="procurement-planned_order_date" type="date" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
                             <label class="block text-sm text-slate-600">預計到貨日<input id="procurement-expected_arrival_date" type="date" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
                             <label class="block text-sm text-slate-600">實際到貨日<input id="procurement-actual_arrival_date" type="date" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
@@ -787,6 +787,33 @@
         </div>
     </div>
 
+    <!-- 採購到貨入庫確認 Modal -->
+    <div id="modal-receive" role="dialog" aria-modal="true" aria-labelledby="receive-title" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+                <h3 id="receive-title" class="font-bold text-slate-800 text-base">到貨入庫確認</h3>
+                <button type="button" onclick="finishReceiveDialog('cancel')" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg" aria-label="關閉"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="flex-1 space-y-4 overflow-y-auto p-6">
+                <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">確認後會在本專案新增「入庫」明細（對象帶供應商、單號帶採購單號）。若這些項目之前已經手動入庫，請按「只更新進度」，或把本次入庫數量改成尚未入庫的部分；數量填 0 代表該項不入庫。</p>
+                <label class="block text-sm text-slate-700">實際到貨日（入庫日期）
+                    <input id="receive-date" type="date" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:w-56">
+                </label>
+                <div class="overflow-x-auto rounded-lg border border-slate-200">
+                    <table class="w-full text-left text-sm">
+                        <thead><tr class="bg-slate-50 text-xs text-slate-600"><th class="p-2">料號／品名</th><th class="p-2">供應商／採購單號</th><th class="p-2 text-right">採購數量</th><th class="p-2 text-right">已入庫</th><th class="p-2">本次入庫數量</th></tr></thead>
+                        <tbody id="receive-rows" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-4">
+                <button type="button" onclick="finishReceiveDialog('cancel')" class="px-4 py-2 border border-slate-300 text-slate-600 rounded-lg text-xs font-medium hover:bg-slate-100">取消</button>
+                <button type="button" onclick="finishReceiveDialog('skip')" class="px-4 py-2 border border-indigo-300 bg-white text-indigo-700 rounded-lg text-xs font-medium hover:bg-indigo-50">只更新進度（不入庫）</button>
+                <button type="button" id="btn-receive-confirm" onclick="finishReceiveDialog('receive')" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-medium hover:bg-indigo-700 shadow-sm">確認並入庫</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 專案群組 Modal -->
     <div id="modal-group" role="dialog" aria-modal="true" aria-labelledby="modal-group-title" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
         <div class="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
@@ -868,7 +895,8 @@
         document.addEventListener('keydown', event => {
             if (event.key !== 'Escape') return;
             const open = id => !document.getElementById(id).classList.contains('hidden');
-            if (open('modal-delete')) closeDeleteModal();
+            if (open('modal-receive')) finishReceiveDialog('cancel');
+            else if (open('modal-delete')) closeDeleteModal();
             else if (open('modal-group')) closeGroupModal();
             else if (open('modal-bom')) closeBomModal();
             else if (open('modal-form')) closeModal();
@@ -3303,7 +3331,7 @@
                         ${escapeHtml(r.supplier || '—')}
                         <div class="mt-1 text-xs text-slate-500">${escapeHtml(r.purchase_no || '')}</div>
                     </td>
-                    <td role="cell" data-label="數量" class="procurement-quantity p-3 text-right">${Number(r.quantity).toLocaleString()}</td>
+                    <td role="cell" data-label="數量" class="procurement-quantity p-3 text-right">${Number(r.quantity).toLocaleString()}${Number(r.received_qty) > 0 ? `<div class="mt-1 text-xs text-emerald-600">已入庫 ${Number(r.received_qty).toLocaleString()}</div>` : ''}</td>
                     <td role="cell" data-label="預計下單" class="procurement-planned p-3 whitespace-nowrap">${escapeHtml(r.planned_order_date || '—')}</td>
                     <td role="cell" data-label="預計到貨" class="procurement-expected p-3 whitespace-nowrap ${overdue ? 'text-rose-600' : ''}">
                         ${escapeHtml(r.expected_arrival_date || '—')}
@@ -3357,6 +3385,96 @@
             else if(!arrival && date.dataset.auto==='1') {date.value='';date.dataset.auto='';}
         }
 
+        // ---- 到貨入庫 ----
+        const PROCUREMENT_ARRIVAL_STATUSES = ['已到貨','部分到貨'];
+        const PROCUREMENT_RECEIVE_LIMIT = 80;
+        let receiveResolver = null;
+        const roundQty = n => Math.round(n * 1e6) / 1e6;
+        function openProcurementReceiveDialog(status, rows, defaultDate) {
+            return new Promise(resolve => {
+                receiveResolver = resolve;
+                document.getElementById('receive-title').textContent = `到貨入庫確認 · 改為「${status}」（${rows.length} 項）`;
+                document.getElementById('receive-date').value = defaultDate || procurementToday();
+                document.getElementById('receive-rows').innerHTML = rows.map(r => {
+                    const received = Number(r.received_qty) || 0;
+                    const remaining = Math.max(0, roundQty((Number(r.quantity) || 0) - received));
+                    return `<tr>
+                        <td class="p-2"><strong>${escapeHtml(r.item_no)}</strong><div class="max-w-xs text-xs text-slate-500">${escapeHtml(r.item_name)}</div></td>
+                        <td class="p-2">${escapeHtml(r.supplier || '—')}<div class="text-xs text-slate-500">${escapeHtml(r.purchase_no || '')}</div></td>
+                        <td class="p-2 text-right">${Number(r.quantity).toLocaleString()}</td>
+                        <td class="p-2 text-right">${received.toLocaleString()}</td>
+                        <td class="p-2"><input type="number" min="0" max="1000000000000" step="any" data-id="${escapeHtml(r.id)}" aria-label="本次入庫數量 ${escapeHtml(r.item_no)}" class="receive-qty w-28 rounded-lg border border-slate-300 px-2 py-1.5 text-sm" value="${remaining}"></td>
+                    </tr>`;
+                }).join('');
+                document.getElementById('modal-receive').classList.remove('hidden');
+                lucide.createIcons();
+            });
+        }
+        function finishReceiveDialog(mode) {
+            if (!receiveResolver) return;
+            const result = { mode };
+            if (mode === 'receive') {
+                try {
+                    const date = document.getElementById('receive-date').value;
+                    const parsed = new Date(date + 'T00:00:00Z');
+                    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) throw new Error('請填入有效的實際到貨日。');
+                    const qty = new Map();
+                    for (const input of document.querySelectorAll('#receive-rows .receive-qty')) {
+                        const value = Number(input.value);
+                        if (input.value === '' || !Number.isFinite(value) || value < 0 || value > 1e12) throw new Error('本次入庫數量須為 0 以上的數字；填 0 代表該項不入庫。');
+                        qty.set(input.dataset.id, roundQty(value));
+                    }
+                    if (![...qty.values()].some(v => v > 0)) throw new Error('每項入庫數量都是 0，沒有東西可入庫；若只想更新進度請按「只更新進度」。');
+                    result.date = date; result.qty = qty;
+                } catch (error) { showError(error); return; }
+            } else if (mode === 'skip') {
+                result.date = document.getElementById('receive-date').value;
+            }
+            const resolve = receiveResolver; receiveResolver = null;
+            document.getElementById('modal-receive').classList.add('hidden');
+            resolve(result);
+        }
+        // 進度更新與入庫明細寫在同一筆交易：要嘛一起成功，要嘛都不寫，不會只入庫一半或重複入庫。
+        async function updateProcurementWithReceipt(project, rows, fields, date, qtyMap) {
+            requireSignedIn(true); requireSummaryReady();
+            if (!rows.length) return [];
+            if (rows.length > PROCUREMENT_RECEIVE_LIMIT) throw new Error(`到貨入庫一次最多 ${PROCUREMENT_RECEIVE_LIMIT} 項，請分批操作。`);
+            const now = new Date().toISOString(), uid = fbAuth.currentUser.uid, email = fbAuth.currentUser.email || '';
+            const output = await fbDb.runTransaction(async tx => {
+                const refs = rows.map(r => fbDb.collection('procurement_schedules').doc(r.id));
+                const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
+                const delta = { inventory: new Map(), projects: new Map() };
+                const results = [];
+                snapshots.forEach((snapshot, index) => {
+                    const row = rows[index], current = snapshot.data();
+                    if (!snapshot.exists || current.deleted || current.project !== project) throw new Error('排程已刪除或移至其他專案，請重新整理。');
+                    if (current.revision !== row.revision) throw new Error('其他人已更新這筆排程，請重新整理後再操作，避免重複入庫。');
+                    const qty = Number(qtyMap.get(row.id)) || 0;
+                    const changes = { ...fields, revision: row.revision + 1, updated_by: uid, updated_at: now };
+                    if (qty > 0) {
+                        changes.received_qty = roundQty((Number(current.received_qty) || 0) + qty);
+                        const record = cleanRecord({
+                            date, type: 'IN', item_no: current.item_no, item_name: current.item_name, quantity: qty, project,
+                            counterparty: current.supplier || '', reference_no: current.purchase_no || '',
+                            remark: ('採購到貨入庫' + (current.remark ? '：' + current.remark : '')).slice(0, 2000)
+                        });
+                        record.created_at = now; record.source_procurement_id = row.id;
+                        const recordRef = fbDb.collection('records').doc();
+                        tx.set(recordRef, record);
+                        tx.set(fbDb.collection('items').doc(encodeURIComponent(record.item_no)), { item_no: record.item_no, item_name: record.item_name, updated_by: email, updated_at: now }, { merge: true });
+                        addRecordSummaryDelta(delta, record, 1);
+                        tx.set(fbDb.collection('audit_log').doc(), { actor_email: email, actor_uid: uid, action: 'procurement_receive', entity_type: 'inventory_record', entity_id: recordRef.id, detail: { schedule_id: row.id, item_no: record.item_no, quantity: qty, date, project, purchase_no: record.reference_no }, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+                    }
+                    tx.update(refs[index], changes);
+                    results.push({ ...current, ...changes, id: row.id });
+                });
+                queueSummaryDeltas(tx, delta);
+                return results;
+            });
+            recordSearchRecords = null; recordSearchCacheProject = '';
+            return output;
+        }
+
         // Updates several schedules in one transaction; every row must still be at the revision we loaded.
         async function updateProcurementDocs(project, updates) {
             if(!updates.length) return [];
@@ -3403,9 +3521,17 @@
             procurementSaving=true;select.disabled=true;updateProcurementBatchBar();
             try {
                 requireSignedIn(true);
-                const updated=await updateProcurementDocs(project,[{id:row.id,revision:row.revision,fields:{status}}]);
+                let updated,toast=`採購進度已更新為「${status}」。`;
+                if(PROCUREMENT_ARRIVAL_STATUSES.includes(status)) {
+                    const choice=await openProcurementReceiveDialog(status,[row],procurementToday());
+                    if(choice.mode==='cancel') {select.value=row.status;return;}
+                    if(choice.mode==='receive') {
+                        updated=await updateProcurementWithReceipt(project,[row],{status,actual_arrival_date:choice.date},choice.date,choice.qty);
+                        toast=`採購進度已更新為「${status}」，並入庫 ${choice.qty.get(row.id).toLocaleString()}。`;
+                    } else updated=await updateProcurementDocs(project,[{id:row.id,revision:row.revision,fields:{status}}]);
+                } else updated=await updateProcurementDocs(project,[{id:row.id,revision:row.revision,fields:{status}}]);
                 await applyProcurementUpdates(project,[row],updated);
-                showToast(`採購進度已更新為「${status}」。`);
+                showToast(toast);
             } catch(error) {
                 select.value=row.status;showError(error);
             } finally {
@@ -3424,12 +3550,25 @@
                 if(!rows.length) throw new Error('請先勾選要更新的採購項目。');
                 const fields={status};if(date) fields.actual_arrival_date=date;
                 const updates=rows.map(r=>{validateProcurementSchedule({...r,...fields},project);return {id:r.id,revision:r.revision,fields};});
-                if(rows.length>1 && !confirm(`確定將已勾選的 ${rows.length} 項採購排程改為「${status}」${date?`，實際到貨日 ${date}`:''}？`)) return;
-                procurementSaving=true;updateProcurementBatchBar();
-                const updated=await updateProcurementDocs(project,updates);
+                let updated,toast=`已將 ${rows.length} 項採購排程改為「${status}」。`;
+                if(PROCUREMENT_ARRIVAL_STATUSES.includes(status)) {
+                    if(rows.length>PROCUREMENT_RECEIVE_LIMIT) throw new Error(`到貨入庫一次最多 ${PROCUREMENT_RECEIVE_LIMIT} 項，請分批勾選。`);
+                    const choice=await openProcurementReceiveDialog(status,rows,date || procurementToday());
+                    if(choice.mode==='cancel') return;
+                    procurementSaving=true;updateProcurementBatchBar();
+                    if(choice.mode==='receive') {
+                        updated=await updateProcurementWithReceipt(project,rows,{status,actual_arrival_date:choice.date},choice.date,choice.qty);
+                        const count=[...choice.qty.values()].filter(v=>v>0).length;
+                        toast=`已將 ${rows.length} 項採購排程改為「${status}」，其中 ${count} 項已入庫。`;
+                    } else updated=await updateProcurementDocs(project,updates);
+                } else {
+                    if(rows.length>1 && !confirm(`確定將已勾選的 ${rows.length} 項採購排程改為「${status}」${date?`，實際到貨日 ${date}`:''}？`)) return;
+                    procurementSaving=true;updateProcurementBatchBar();
+                    updated=await updateProcurementDocs(project,updates);
+                }
                 if(activeProject===project) procurementSelected.clear();
                 await applyProcurementUpdates(project,rows,updated);
-                showToast(`已將 ${rows.length} 項採購排程改為「${status}」。`);
+                showToast(toast);
             } catch(error) {showError(error);}
             finally {procurementSaving=false;updateProcurementBatchBar();}
         }
@@ -3509,7 +3648,7 @@
                     const ref=fbDb.collection('procurement_schedules').doc(id),snapshot=await ref.get();
                     if(snapshot.exists) continue;
                     const now=new Date().toISOString(),uid=fbAuth.currentUser.uid;
-                    batch.set(ref,{...data,revision:1,deleted:raw.deleted===true,created_by:uid,created_at:now,updated_by:uid,updated_at:now});batch.set(fbDb.collection('project_summaries').doc(projectSummaryId(data.project)),{project:data.project},{merge:true});pending++;
+                    batch.set(ref,{...data,...(Number(raw.received_qty)>0 && Number(raw.received_qty)<=1e12 ? {received_qty:Number(raw.received_qty)} : {}),revision:1,deleted:raw.deleted===true,created_by:uid,created_at:now,updated_by:uid,updated_at:now});batch.set(fbDb.collection('project_summaries').doc(projectSummaryId(data.project)),{project:data.project},{merge:true});pending++;
                 }
                 if(pending) {await batch.commit();count+=pending;}
             }
