@@ -260,10 +260,11 @@
                             <input id="filter-home-project" type="search" oninput="renderProjectOverview()" placeholder="搜尋專案名稱" class="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100">
                         </label>
                         <button id="btn-create-project" type="button" onclick="createProject()" class="admin-only hidden min-h-11 shrink-0 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">新增專案</button>
+                        <button id="btn-group-projects" type="button" onclick="openGroupModal()" class="owner-only hidden min-h-11 shrink-0 rounded-lg border border-indigo-300 bg-white px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">批次分組</button>
                         <button id="btn-build-summary-home" onclick="buildInventorySummary()" class="owner-only hidden rounded-lg bg-amber-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-amber-700" title="初始化既有資料摘要，只需執行一次">建立統計索引</button>
                     </div>
                 </div>
-                <div id="project-overview" class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <div id="project-overview" class="mt-5 space-y-4">
                     <p class="text-sm text-slate-400">登入後載入專案…</p>
                 </div>
                 <div id="project-overview-empty" class="mt-5 hidden rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-10 text-center">
@@ -786,6 +787,33 @@
         </div>
     </div>
 
+    <!-- 專案群組 Modal -->
+    <div id="modal-group" role="dialog" aria-modal="true" aria-labelledby="modal-group-title" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+                <h3 id="modal-group-title" class="font-bold text-slate-800 text-base">指定專案群組</h3>
+                <button type="button" onclick="closeGroupModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg" aria-label="關閉"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="group-form" onsubmit="saveProjectGroup(event)" class="p-6 space-y-4">
+                <label class="block text-sm text-slate-700">群組名稱
+                    <input id="group-name" list="group-name-list" maxlength="100" autocomplete="off" placeholder="例如：客戶或機種系列；留空＝移出群組" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                </label>
+                <datalist id="group-name-list"></datalist>
+                <div>
+                    <div class="mb-1 flex items-center justify-between text-xs">
+                        <span class="font-semibold text-slate-700">選擇專案（進行中）</span>
+                        <label class="inline-flex items-center gap-1 text-slate-500"><input type="checkbox" id="group-select-all" onchange="toggleGroupModalAll(this.checked)" class="rounded border-slate-300 text-indigo-600">全選</label>
+                    </div>
+                    <div id="group-project-list" class="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200"></div>
+                </div>
+                <div class="pt-2 flex justify-end space-x-2">
+                    <button type="button" onclick="closeGroupModal()" class="px-4 py-2 border border-slate-300 text-slate-600 rounded-lg text-xs font-medium hover:bg-slate-100">取消</button>
+                    <button type="submit" id="btn-save-group" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-medium hover:bg-indigo-700 shadow-sm">套用到勾選專案</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- JS 核心邏輯 -->
     <script>
         let currentUser = null;
@@ -841,6 +869,7 @@
             if (event.key !== 'Escape') return;
             const open = id => !document.getElementById(id).classList.contains('hidden');
             if (open('modal-delete')) closeDeleteModal();
+            else if (open('modal-group')) closeGroupModal();
             else if (open('modal-bom')) closeBomModal();
             else if (open('modal-form')) closeModal();
         });
@@ -1025,6 +1054,80 @@
             });
         }
 
+        // ---- 專案群組 ----
+        function projectGroupName(p) { return String(p?.group || '').trim(); }
+        let openProjectGroups = (() => { try { return new Set(JSON.parse(localStorage.getItem('openProjectGroups') || '[]')); } catch (_) { return new Set(); } })();
+        function onProjectGroupToggle(el) {
+            if (el.dataset.forced === '1') return;
+            if (el.open) openProjectGroups.add(el.dataset.group); else openProjectGroups.delete(el.dataset.group);
+            try { localStorage.setItem('openProjectGroups', JSON.stringify([...openProjectGroups])); } catch (_) {}
+        }
+        function openGroupModal(preselect = '') {
+            try {
+                requireSignedIn(false, true);
+                const active = projectSummaries.filter(p => p.closed !== true && String(p.project || '').trim())
+                    .sort((a, b) => a.project.localeCompare(b.project, 'zh-Hant'));
+                if (!active.length) throw new Error('目前沒有進行中的專案可以分組。');
+                const groups = [...new Set(active.map(projectGroupName).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+                document.getElementById('group-name-list').innerHTML = groups.map(g => `<option value="${escapeHtml(g)}"></option>`).join('');
+                const current = active.find(p => p.project === preselect);
+                document.getElementById('group-name').value = current ? projectGroupName(current) : '';
+                document.getElementById('group-project-list').innerHTML = active.map(p => `
+                    <label class="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-slate-50">
+                        <input type="checkbox" class="group-project-check rounded border-slate-300 text-indigo-600" value="${escapeHtml(p.project)}" ${p.project === preselect ? 'checked' : ''} onchange="syncGroupSelectAll()">
+                        <span class="min-w-0 flex-1 truncate text-slate-800">${escapeHtml(p.project)}</span>
+                        <span class="shrink-0 text-xs text-slate-400">${escapeHtml(projectGroupName(p) || '未分組')}</span>
+                    </label>`).join('');
+                syncGroupSelectAll();
+                document.getElementById('modal-group-title').textContent = preselect ? `指定群組：${preselect}` : '批次指定專案群組';
+                document.getElementById('modal-group').classList.remove('hidden');
+                lucide.createIcons();
+                document.getElementById('group-name').focus();
+            } catch (error) { showError(error); }
+        }
+        function closeGroupModal() { document.getElementById('modal-group').classList.add('hidden'); }
+        function syncGroupSelectAll() {
+            const boxes = [...document.querySelectorAll('.group-project-check')];
+            const picked = boxes.filter(b => b.checked).length;
+            const all = document.getElementById('group-select-all');
+            all.checked = boxes.length > 0 && picked === boxes.length;
+            all.indeterminate = picked > 0 && picked < boxes.length;
+        }
+        function toggleGroupModalAll(checked) {
+            document.querySelectorAll('.group-project-check').forEach(b => { b.checked = checked; });
+            syncGroupSelectAll();
+        }
+        async function saveProjectGroup(event) {
+            event.preventDefault();
+            const button = document.getElementById('btn-save-group');
+            if (button.disabled) return;
+            button.disabled = true;
+            try {
+                requireSignedIn(false, true);
+                const group = document.getElementById('group-name').value.trim();
+                if (group.length > 100) throw new Error('群組名稱最多 100 個字元。');
+                if (['未分組', 'ALL', '__UNASSIGNED__'].includes(group)) throw new Error('此名稱是系統保留字，請改用其他群組名稱。');
+                const names = [...document.querySelectorAll('.group-project-check:checked')].map(b => b.value);
+                if (!names.length) throw new Error('請先勾選要指定群組的專案。');
+                await runProjectWriteOps(names.map(project => ({
+                    kind: 'set', merge: true,
+                    ref: fbDb.collection('project_summaries').doc(projectSummaryId(project)),
+                    data: { project, group }
+                })));
+                names.forEach(project => {
+                    const existing = projectSummaries.find(p => p.project === project);
+                    if (existing) existing.group = group;
+                    else projectSummaries.push({ id: projectSummaryId(project), project, group, record_count: 0, in_qty: 0, out_qty: 0 });
+                });
+                if (group) openProjectGroups.add(group);
+                renderProjectOverview();
+                closeGroupModal();
+                try { await audit('set_group', 'inventory_project', `${names.length} projects`, { group, projects: names.slice(0, 20) }); } catch (e) { console.warn('audit failed', e); }
+                showToast(group ? `已將 ${names.length} 個專案移至群組「${group}」。` : `已將 ${names.length} 個專案移出群組。`);
+            } catch (error) { showError(error); }
+            finally { button.disabled = false; }
+        }
+
         function renderProjectOverview() {
             const container = document.getElementById('project-overview');
             if (!container) return;
@@ -1049,12 +1152,13 @@
             document.getElementById('home-out-qty').textContent = `−${totals.outbound.toLocaleString()}`;
 
             const search = document.getElementById('filter-home-project').value.trim().toLowerCase();
-            const matches = p => !search || p.project.toLowerCase().includes(search);
+            const matches = p => !search || p.project.toLowerCase().includes(search) || projectGroupName(p).toLowerCase().includes(search);
             const activeAll = sorted.filter(p => p.closed !== true);
             const closedAll = sorted.filter(p => p.closed === true);
             const visible = activeAll.filter(matches);
             const closedVisible = closedAll.filter(matches);
-            document.getElementById('project-overview-count').textContent = search ? `進行中：找到 ${visible.length} / ${activeAll.length} 個專案` : `進行中 ${activeAll.length} 個專案`;
+            const groupCount = new Set(activeAll.map(projectGroupName).filter(Boolean)).size;
+            document.getElementById('project-overview-count').textContent = (search ? `進行中：找到 ${visible.length} / ${activeAll.length} 個專案` : `進行中 ${activeAll.length} 個專案`) + (groupCount ? ` · ${groupCount} 個群組` : '');
             const isOwner = currentUser?.user?.role === 'admin';
             const closeButton = p => isOwner ? `<button type="button" data-project="${escapeHtml(p.project)}" onclick="event.stopPropagation();setProjectClosed(this.dataset.project, ${p.closed === true ? 'false' : 'true'})" class="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 shadow-sm hover:border-amber-300 hover:text-amber-600" title="${p.closed === true ? '重新開啟專案' : '標記為結案'}" aria-label="${p.closed === true ? '重新開啟專案' : '標記為結案'}"><i data-lucide="${p.closed === true ? 'archive-restore' : 'archive'}" class="h-4 w-4"></i></button>` : '';
             const closedSection = document.getElementById('closed-project-section');
@@ -1070,7 +1174,7 @@
                         <span class="flex items-start justify-between gap-3">
                             <span class="flex min-w-0 items-center gap-3">
                                 <span class="rounded-xl bg-slate-100 p-3 text-slate-500"><i data-lucide="folder-check" class="h-5 w-5"></i></span>
-                                <span class="min-w-0"><span class="block truncate text-base font-bold text-slate-600">${escapeHtml(p.project)}</span><span class="mt-0.5 block text-xs text-slate-400">已結案${p.closed_at ? ` · ${escapeHtml(String(p.closed_at).slice(0, 10))}` : ''}</span></span>
+                                <span class="min-w-0"><span class="block truncate text-base font-bold text-slate-600">${escapeHtml(p.project)}</span><span class="mt-0.5 block text-xs text-slate-400">已結案${p.closed_at ? ` · ${escapeHtml(String(p.closed_at).slice(0, 10))}` : ''}${projectGroupName(p) ? ` · ${escapeHtml(projectGroupName(p))}` : ''}</span></span>
                             </span>
                             <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-500">${(Number(p.record_count)||0).toLocaleString()} 筆</span>
                         </span>
@@ -1080,10 +1184,11 @@
                         </span>
                     </button>
                 </article>`).join('');
-            container.innerHTML = visible.map((p, index) => `
+            const activeCard = (p, index) => `
                 <article class="group relative overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md">
                     <span class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${index % 3 === 0 ? 'from-indigo-500 to-violet-400' : index % 3 === 1 ? 'from-cyan-500 to-blue-400' : 'from-emerald-500 to-teal-400'}"></span>
                     ${isOwner ? `<div class="absolute right-3 top-3 z-10 flex items-center gap-1">${closeButton(p)}
+                        <button type="button" data-project="${escapeHtml(p.project)}" onclick="event.stopPropagation();openGroupModal(this.dataset.project)" class="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 shadow-sm hover:border-indigo-300 hover:text-indigo-600" title="指定群組" aria-label="指定群組"><i data-lucide="tag" class="h-4 w-4"></i></button>
                         <button type="button" data-project="${escapeHtml(p.project)}" onclick="event.stopPropagation();editProject(this.dataset.project)" class="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 shadow-sm hover:border-indigo-300 hover:text-indigo-600" title="編輯專案名稱" aria-label="編輯專案名稱"><i data-lucide="pencil" class="h-4 w-4"></i></button>
                         <button type="button" data-project="${escapeHtml(p.project)}" onclick="event.stopPropagation();deleteProject(this.dataset.project)" class="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 shadow-sm hover:border-rose-300 hover:text-rose-600" title="刪除專案及其資料" aria-label="刪除專案"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
                     </div>` : ''}
@@ -1101,7 +1206,40 @@
                         </span>
                         <span class="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-semibold text-indigo-600"><span>開啟專案</span><i data-lucide="arrow-up-right" class="h-4 w-4 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"></i></span>
                     </button>
-                </article>`).join('');
+                </article>`;
+            const grid = list => `<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">${list.map(activeCard).join('')}</div>`;
+            const grouped = new Map(), ungrouped = [];
+            visible.forEach(p => {
+                const g = projectGroupName(p);
+                if (!g) { ungrouped.push(p); return; }
+                if (!grouped.has(g)) grouped.set(g, []);
+                grouped.get(g).push(p);
+            });
+            if (!grouped.size) {
+                container.innerHTML = grid(visible);
+            } else {
+                const forced = !!search;
+                container.innerHTML = [...grouped.keys()].sort((a, b) => a.localeCompare(b, 'zh-Hant')).map(name => {
+                    const list = grouped.get(name);
+                    const inQty = list.reduce((n, p) => n + (Number(p.in_qty) || 0), 0);
+                    const outQty = list.reduce((n, p) => n + (Number(p.out_qty) || 0), 0);
+                    return `<details class="group/pg rounded-xl border border-slate-200 bg-slate-50/60 p-4" data-group="${escapeHtml(name)}" data-forced="${forced ? 1 : 0}" ${forced || openProjectGroups.has(name) ? 'open' : ''} ontoggle="onProjectGroupToggle(this)">
+                        <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                            <span class="flex min-w-0 items-center gap-2">
+                                <span class="rounded-lg bg-indigo-50 p-2 text-indigo-600"><i data-lucide="folder-tree" class="h-4 w-4"></i></span>
+                                <span class="truncate font-bold text-slate-800">${escapeHtml(name)}</span>
+                                <span class="shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">${list.length} 個專案</span>
+                            </span>
+                            <span class="flex items-center gap-3 text-xs text-slate-500">
+                                <span>入庫 <b class="text-emerald-600">+${inQty.toLocaleString()}</b></span>
+                                <span>出庫 <b class="text-rose-600">−${outQty.toLocaleString()}</b></span>
+                                <i data-lucide="chevron-down" class="h-4 w-4 transition group-open/pg:rotate-180"></i>
+                            </span>
+                        </summary>
+                        <div class="mt-4">${grid(list)}</div>
+                    </details>`;
+                }).join('') + (ungrouped.length ? `<div><h4 class="mb-3 mt-2 text-sm font-bold text-slate-600">未分組 <span class="font-normal text-slate-400">(${ungrouped.length})</span></h4>${grid(ungrouped)}</div>` : '');
+            }
             const empty = document.getElementById('project-overview-empty');
             empty.classList.toggle('hidden', visible.length > 0);
             document.getElementById('project-overview-empty-text').textContent = sorted.length === 0
@@ -1503,16 +1641,27 @@
                     } catch (_) { /* 略過格式不正確的結案紀錄 */ }
                 }
                 if (closedOps.length) await runProjectWriteOps(closedOps);
+                const groupOps = [];
+                for (const item of (Array.isArray(body.projectGroups) ? body.projectGroups.slice(0, 5000) : [])) {
+                    try {
+                        const project = validateProjectName(item?.project);
+                        const group = String(item?.group || '').trim();
+                        if (!group || group.length > 100 || ['未分組', 'ALL', '__UNASSIGNED__'].includes(group)) continue;
+                        groupOps.push({ kind: 'set', ref: fbDb.collection('project_summaries').doc(projectSummaryId(project)), data: { project, group }, merge: true });
+                    } catch (_) { /* 略過格式不正確的群組紀錄 */ }
+                }
+                if (groupOps.length) await runProjectWriteOps(groupOps);
                 return {records:nr,bomList:nb,procurementSchedules:np,manualProjects:manualProjects.length};
             }
             if(p[1]==='backup'&&method==='GET'){
                 requireSignedIn(false,true);
-                const [rs,bs,ps,projects,closedProjects] = await Promise.all([
+                const [rs,bs,ps,projects,closedProjects,allSummaries] = await Promise.all([
                     fbDb.collection('records').get(),
                     fbDb.collection('bom').get(),
                     fbDb.collection('procurement_schedules').get(),
                     fbDb.collection('project_summaries').where('manually_created','==',true).get(),
-                    fbDb.collection('project_summaries').where('closed','==',true).get()
+                    fbDb.collection('project_summaries').where('closed','==',true).get(),
+                    fbDb.collection('project_summaries').get()
                 ]);
                 return {
                     app: '入出庫明細管理系統',
@@ -1522,7 +1671,8 @@
                     bomList: bs.docs.map(d=>({ ...d.data(), id: d.id})),
                     procurementSchedules: ps.docs.map(d=>({ ...d.data(), id: d.id})),
                     manualProjects: projects.docs.map(d=>d.data().project),
-                    closedProjects: closedProjects.docs.map(d=>({ project: d.data().project, closed_at: d.data().closed_at || null, closed_by: d.data().closed_by || null }))
+                    closedProjects: closedProjects.docs.map(d=>({ project: d.data().project, closed_at: d.data().closed_at || null, closed_by: d.data().closed_by || null })),
+                    projectGroups: allSummaries.docs.map(d=>d.data()).filter(v=>v.project && String(v.group||'').trim()).map(v=>({ project: v.project, group: String(v.group).trim() }))
                 };
             }
             if(p[1]==='attachments'){
