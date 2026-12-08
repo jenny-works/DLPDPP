@@ -305,6 +305,7 @@
                 <label class="text-sm">工單 *<input id="wo-work_order" type="text" required maxlength="200" class="mt-1 w-full rounded-lg border px-3 py-2"></label>
                 <label class="text-sm">機種品名 *<input id="wo-model_name" type="text" required maxlength="200" class="mt-1 w-full rounded-lg border px-3 py-2"></label>
                 <label class="text-sm">製令單號 *<input id="wo-order_no" type="text" required maxlength="100" class="mt-1 w-full rounded-lg border px-3 py-2"></label>
+                <label class="text-sm">進度 *<select id="wo-progress" class="mt-1 w-full rounded-lg border px-3 py-2"><option>簽核中</option><option>待修正</option><option>物控歸檔</option></select></label>
                 <label class="text-sm sm:col-span-2">備註<textarea id="wo-remark" rows="3" maxlength="2000" class="mt-1 w-full rounded-lg border px-3 py-2"></textarea></label>
             </div>
             <div class="flex gap-3"><button id="wo-save" type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-white">儲存製令單</button><button type="button" onclick="resetWorkOrderForm()" class="rounded-lg border px-4 py-2">取消／清空</button></div>
@@ -315,11 +316,14 @@
             <h3 class="font-bold">製令單明細</h3>
             <div class="flex flex-wrap gap-2"><button type="button" onclick="exportWorkOrders()" class="rounded-lg border border-indigo-300 px-3 py-2 text-indigo-700">匯出 CSV</button><button type="button" onclick="loadWorkOrders()" class="rounded-lg border px-3 py-2">重新整理</button></div>
         </div>
-        <input id="workorder-search" type="search" oninput="renderWorkOrders()" placeholder="搜尋客戶、工單、機種品名、製令單號、備註…" class="w-full rounded-lg border px-3 py-2 text-sm">
+        <div class="flex flex-col gap-3 sm:flex-row">
+            <input id="workorder-search" type="search" oninput="renderWorkOrders()" placeholder="搜尋客戶、工單、機種品名、製令單號、備註…" class="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm">
+            <select id="workorder-progress-filter" aria-label="製令單進度篩選" onchange="renderWorkOrders()" class="rounded-lg border px-3 py-2 text-sm text-slate-600"><option value="ALL">全部進度</option><option>簽核中</option><option>待修正</option><option>物控歸檔</option><option value="UNSET">未設定進度</option></select>
+        </div>
         <p id="workorder-status" class="text-sm text-slate-500" role="status"></p>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
-                <thead><tr class="bg-slate-100"><th class="p-3">製令單號</th><th class="p-3">客戶</th><th class="p-3">工單</th><th class="p-3">機種品名</th><th class="p-3">備註</th><th class="p-3">操作</th></tr></thead>
+                <thead><tr class="bg-slate-100"><th class="p-3">製令單號</th><th class="p-3">客戶</th><th class="p-3">工單</th><th class="p-3">機種品名</th><th class="p-3">進度</th><th class="p-3">備註</th><th class="p-3">操作</th></tr></thead>
                 <tbody id="workorder-body"></tbody>
             </table>
         </div>
@@ -922,7 +926,7 @@
             for(const id of ['filter-home-project','filter-search','filter-stock-search','filter-bom-search','filter-date-start','filter-date-end','dispatch-search','dispatch-date-start','dispatch-date-end','procurement-search','workorder-search']) {
                 const el=document.getElementById(id);if(el) el.value='';
             }
-            for(const id of ['filter-type','filter-bom-shortage','filter-bom-category','procurement-status-filter']) {
+            for(const id of ['filter-type','filter-bom-shortage','filter-bom-category','procurement-status-filter','workorder-progress-filter']) {
                 const el=document.getElementById(id);if(el) el.value='ALL';
             }
         }
@@ -2889,6 +2893,8 @@
 
         // ---- 製令單模組 ----
         const WORK_ORDER_FIELDS = ['customer','work_order','model_name','order_no','remark'];
+        const WORK_ORDER_PROGRESS = ['簽核中','待修正','物控歸檔'];
+        const workOrderProgressStyle = p => p === '物控歸檔' ? 'bg-emerald-50 text-emerald-700' : p === '待修正' ? 'bg-rose-50 text-rose-700' : p === '簽核中' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600';
         let workOrders = [], workOrderLoading = false, workOrderRequest = 0, workOrderVisible = [];
         function hideWorkOrderPage() {
             workOrderRequest++; workOrderLoading = false; workOrders = []; workOrderVisible = [];
@@ -2900,6 +2906,7 @@
             rememberCurrentView('workorder');
             stopProjectDataListeners(); clearRecordSearch();
             document.getElementById('workorder-search').value = '';
+            document.getElementById('workorder-progress-filter').value = 'ALL';
             document.getElementById('project-home').classList.add('hidden');
             document.getElementById('workspace-view').classList.add('hidden');
             document.getElementById('dispatch-workspace').classList.add('hidden');
@@ -2910,6 +2917,7 @@
         function resetWorkOrderForm() {
             document.getElementById('wo-id').value = '';
             for (const key of WORK_ORDER_FIELDS) document.getElementById('wo-' + key).value = '';
+            document.getElementById('wo-progress').value = WORK_ORDER_PROGRESS[0];
             document.getElementById('workorder-editor-title').textContent = '新增／編輯製令單';
             document.getElementById('workorder-editor').open = false;
         }
@@ -2933,13 +2941,18 @@
         }
         function renderWorkOrders() {
             const search = (document.getElementById('workorder-search')?.value || '').trim().toLowerCase();
-            workOrderVisible = workOrders.filter(w => !search || [w.customer, w.work_order, w.model_name, w.order_no, w.remark].some(v => String(v || '').toLowerCase().includes(search)));
+            const progressFilter = document.getElementById('workorder-progress-filter')?.value || 'ALL';
+            workOrderVisible = workOrders.filter(w => (!search || [w.customer, w.work_order, w.model_name, w.order_no, w.remark].some(v => String(v || '').toLowerCase().includes(search)))
+                && (progressFilter === 'ALL' || (progressFilter === 'UNSET' ? !WORK_ORDER_PROGRESS.includes(w.progress) : w.progress === progressFilter)));
             document.getElementById('workorder-status').textContent = workOrderLoading ? '載入中…' : `共 ${workOrders.length} 張，符合 ${workOrderVisible.length} 張`;
             document.getElementById('workorder-body').innerHTML = workOrderVisible.map(w => `<tr class="border-t align-top">
                 <td class="p-3 font-mono font-medium">${escapeHtml(w.order_no)}</td>
                 <td class="p-3">${escapeHtml(w.customer)}</td>
                 <td class="p-3">${escapeHtml(w.work_order)}</td>
                 <td class="p-3">${escapeHtml(w.model_name)}</td>
+                <td class="p-3">${isAdminMode
+                    ? `<select data-id="${escapeHtml(w.id)}" aria-label="變更 ${escapeHtml(w.order_no)} 的進度" onchange="changeWorkOrderProgress(this)" class="min-w-[7rem] rounded-lg border border-slate-300 px-2 py-1.5 text-sm ${workOrderProgressStyle(w.progress)}">${WORK_ORDER_PROGRESS.includes(w.progress) ? '' : '<option value="" selected disabled>未設定</option>'}${WORK_ORDER_PROGRESS.map(p => `<option ${p === w.progress ? 'selected' : ''}>${p}</option>`).join('')}</select>`
+                    : `<span class="whitespace-nowrap rounded-full px-2 py-1 text-xs ${workOrderProgressStyle(w.progress)}">${escapeHtml(WORK_ORDER_PROGRESS.includes(w.progress) ? w.progress : '未設定')}</span>`}</td>
                 <td class="p-3 max-w-xs whitespace-pre-wrap break-words text-slate-500">${escapeHtml(w.remark || '—')}</td>
                 <td class="p-3 whitespace-nowrap">${isAdminMode ? `<button type="button" data-id="${escapeHtml(w.id)}" onclick="editWorkOrder(this.dataset.id)" class="rounded-lg border border-indigo-200 px-3 py-2 text-indigo-600">編輯</button> <button type="button" data-id="${escapeHtml(w.id)}" onclick="deleteWorkOrder(this.dataset.id)" class="ml-2 rounded-lg border border-rose-200 px-3 py-2 text-rose-600">刪除</button>` : '唯讀'}</td>
             </tr>`).join('');
@@ -2950,6 +2963,7 @@
                 const w = workOrders.find(x => x.id === id); if (!w) throw new Error('找不到製令單，請重新整理。');
                 document.getElementById('wo-id').value = id;
                 for (const key of WORK_ORDER_FIELDS) document.getElementById('wo-' + key).value = w[key] || '';
+                document.getElementById('wo-progress').value = WORK_ORDER_PROGRESS.includes(w.progress) ? w.progress : WORK_ORDER_PROGRESS[0];
                 document.getElementById('workorder-editor-title').textContent = `編輯製令單 ${w.order_no}`;
                 const editor = document.getElementById('workorder-editor'); editor.open = true; editor.scrollIntoView({ behavior: 'smooth' });
             } catch (error) { showError(error); }
@@ -2963,6 +2977,8 @@
                 const data = {};
                 for (const key of WORK_ORDER_FIELDS) data[key] = document.getElementById('wo-' + key).value.trim();
                 if (!data.customer || !data.work_order || !data.model_name || !data.order_no) throw new Error('請填寫客戶、工單、機種品名與製令單號。');
+                data.progress = document.getElementById('wo-progress').value;
+                if (!WORK_ORDER_PROGRESS.includes(data.progress)) throw new Error('請選擇製令單進度。');
                 if (data.customer.length > 200 || data.work_order.length > 200 || data.model_name.length > 200 || data.order_no.length > 100 || data.remark.length > 2000) throw new Error('文字長度超過限制。');
                 const id = document.getElementById('wo-id').value;
                 const dup = workOrders.find(w => w.id !== id && String(w.order_no || '').trim().toLowerCase() === data.order_no.toLowerCase());
@@ -2974,6 +2990,20 @@
                 showToast(id ? '製令單已更新。' : '製令單已建立。');
             } catch (error) { showError(error); }
             finally { button.disabled = false; }
+        }
+        async function changeWorkOrderProgress(select) {
+            const w = workOrders.find(x => x.id === select.dataset.id);
+            if (!w) { renderWorkOrders(); return; }
+            const progress = select.value;
+            if (progress === w.progress || !WORK_ORDER_PROGRESS.includes(progress)) { select.value = w.progress || ''; return; }
+            select.disabled = true;
+            try {
+                requireSignedIn(true);
+                await fbDb.collection('work_orders').doc(w.id).update({ progress, updated_by: fbAuth.currentUser.uid, updated_at: new Date().toISOString() });
+                w.progress = progress; renderWorkOrders();
+                showToast(`製令單「${w.order_no}」進度已更新為「${progress}」。`);
+            } catch (error) { select.value = w.progress || ''; showError(error); }
+            finally { select.disabled = false; }
         }
         async function deleteWorkOrder(id) {
             try {
@@ -2988,7 +3018,7 @@
         function exportWorkOrders() {
             if (!workOrderVisible.length) { showError(new Error('目前沒有可匯出的製令單。')); return; }
             const quote = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-            const rows = [['製令單號', '客戶', '工單', '機種品名', '備註'], ...workOrderVisible.map(w => [w.order_no, w.customer, w.work_order, w.model_name, w.remark])];
+            const rows = [['製令單號', '客戶', '工單', '機種品名', '進度', '備註'], ...workOrderVisible.map(w => [w.order_no, w.customer, w.work_order, w.model_name, WORK_ORDER_PROGRESS.includes(w.progress) ? w.progress : '未設定', w.remark])];
             downloadCSV(rows.map(r => r.map(quote).join(',')).join('\r\n'), '製令單匯出.csv');
         }
 
