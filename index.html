@@ -318,7 +318,9 @@
         </div>
         <div class="flex flex-col gap-3 sm:flex-row">
             <input id="workorder-search" type="search" oninput="renderWorkOrders()" placeholder="搜尋客戶、工單、機種品名、製令單號、備註…" class="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm">
+            <select id="workorder-customer-filter" aria-label="製令單客戶篩選" onchange="renderWorkOrders()" class="max-w-full rounded-lg border px-3 py-2 text-sm text-slate-600 sm:max-w-[14rem]"><option value="ALL">全部客戶</option></select>
             <select id="workorder-progress-filter" aria-label="製令單進度篩選" onchange="renderWorkOrders()" class="rounded-lg border px-3 py-2 text-sm text-slate-600"><option value="ALL">全部進度</option><option>簽核中</option><option>待修正</option><option>物控歸檔</option><option value="UNSET">未設定進度</option></select>
+            <button type="button" id="workorder-filter-clear" onclick="clearWorkOrderFilters()" class="hidden rounded-lg border px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">清除篩選</button>
         </div>
         <p id="workorder-status" class="text-sm text-slate-500" role="status"></p>
         <div class="overflow-x-auto">
@@ -926,7 +928,7 @@
             for(const id of ['filter-home-project','filter-search','filter-stock-search','filter-bom-search','filter-date-start','filter-date-end','dispatch-search','dispatch-date-start','dispatch-date-end','procurement-search','workorder-search']) {
                 const el=document.getElementById(id);if(el) el.value='';
             }
-            for(const id of ['filter-type','filter-bom-shortage','filter-bom-category','procurement-status-filter','workorder-progress-filter']) {
+            for(const id of ['filter-type','filter-bom-shortage','filter-bom-category','procurement-status-filter','workorder-progress-filter','workorder-customer-filter']) {
                 const el=document.getElementById(id);if(el) el.value='ALL';
             }
         }
@@ -2907,6 +2909,7 @@
             stopProjectDataListeners(); clearRecordSearch();
             document.getElementById('workorder-search').value = '';
             document.getElementById('workorder-progress-filter').value = 'ALL';
+            document.getElementById('workorder-customer-filter').value = 'ALL';
             document.getElementById('project-home').classList.add('hidden');
             document.getElementById('workspace-view').classList.add('hidden');
             document.getElementById('dispatch-workspace').classList.add('hidden');
@@ -2939,11 +2942,38 @@
                 }
             } finally { if (request === workOrderRequest) workOrderLoading = false; }
         }
+        // 客戶下拉選單：依目前資料動態產生；選項沒變時不重建，避免操作中的選單被打斷。
+        let workOrderCustomerSignature = '';
+        function refreshWorkOrderCustomerFilter() {
+            const select = document.getElementById('workorder-customer-filter');
+            if (!select) return 'ALL';
+            const counts = new Map();
+            workOrders.forEach(w => { const c = String(w.customer || '').trim(); if (c) counts.set(c, (counts.get(c) || 0) + 1); });
+            const names = [...counts.keys()].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+            const signature = names.map(n => n + '\u0001' + counts.get(n)).join('\u0002');
+            if (signature !== workOrderCustomerSignature) {
+                const current = select.value;
+                select.innerHTML = '<option value="ALL">全部客戶</option>' + names.map(n => `<option value="C:${escapeHtml(n)}">${escapeHtml(n)}（${counts.get(n)}）</option>`).join('');
+                workOrderCustomerSignature = signature;
+                select.value = [...select.options].some(o => o.value === current) ? current : 'ALL';
+            }
+            return select.value;
+        }
+        function clearWorkOrderFilters() {
+            document.getElementById('workorder-search').value = '';
+            document.getElementById('workorder-progress-filter').value = 'ALL';
+            document.getElementById('workorder-customer-filter').value = 'ALL';
+            renderWorkOrders();
+        }
         function renderWorkOrders() {
             const search = (document.getElementById('workorder-search')?.value || '').trim().toLowerCase();
             const progressFilter = document.getElementById('workorder-progress-filter')?.value || 'ALL';
+            const customerFilter = refreshWorkOrderCustomerFilter();
+            const customerName = customerFilter.startsWith('C:') ? customerFilter.slice(2) : '';
             workOrderVisible = workOrders.filter(w => (!search || [w.customer, w.work_order, w.model_name, w.order_no, w.remark].some(v => String(v || '').toLowerCase().includes(search)))
-                && (progressFilter === 'ALL' || (progressFilter === 'UNSET' ? !WORK_ORDER_PROGRESS.includes(w.progress) : w.progress === progressFilter)));
+                && (progressFilter === 'ALL' || (progressFilter === 'UNSET' ? !WORK_ORDER_PROGRESS.includes(w.progress) : w.progress === progressFilter))
+                && (!customerName || String(w.customer || '').trim() === customerName));
+            document.getElementById('workorder-filter-clear')?.classList.toggle('hidden', !(search || progressFilter !== 'ALL' || customerName));
             document.getElementById('workorder-status').textContent = workOrderLoading ? '載入中…' : `共 ${workOrders.length} 張，符合 ${workOrderVisible.length} 張`;
             document.getElementById('workorder-body').innerHTML = workOrderVisible.map(w => `<tr class="border-t align-top">
                 <td class="p-3 font-mono font-medium">${escapeHtml(w.order_no)}</td>
